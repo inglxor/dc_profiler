@@ -7,6 +7,7 @@ from typing import Dict, List
 from .analyzer import analyze_post
 from .collector import CoffeeGalleryCollector, merge_jsonl, read_jsonl_map, write_jsonl
 from .lexicon import concept_matches, topic_matches
+from .llm_judge import LocalJudgeClient, infer_terms_csv, judge_review_csv
 from .models import Analysis, Author, Comment, Post
 from .profiler import build_author_profiles
 from .review import evaluate_review, write_ambiguous_review_csv, write_review_csv
@@ -222,6 +223,42 @@ def evaluate_command(args) -> None:
     print("tp={tp} fp={fp} tn={tn} fn={fn}".format(**result))
 
 
+def judge_local_command(args) -> None:
+    client = LocalJudgeClient(
+        model=args.model,
+        endpoint=args.endpoint,
+        api_format=args.api_format,
+        timeout=args.timeout,
+    )
+    count = judge_review_csv(
+        input_path=args.path,
+        output_path=args.output,
+        client=client,
+        limit=args.limit,
+        overwrite=args.overwrite,
+    )
+    print("%d rows judged with %s; written to %s" % (count, args.model, args.output))
+
+
+def terms_local_command(args) -> None:
+    client = LocalJudgeClient(
+        model=args.model,
+        endpoint=args.endpoint,
+        api_format=args.api_format,
+        timeout=args.timeout,
+    )
+    count = infer_terms_csv(
+        input_path=args.path,
+        output_path=args.output,
+        client=client,
+        limit=args.limit,
+        contexts_per_term=args.contexts_per_term,
+        min_count=args.min_count,
+        overwrite=args.overwrite,
+    )
+    print("%d terms inferred with %s; written to %s" % (count, args.model, args.output))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="dc-profiler")
     commands = parser.add_subparsers(dest="command")
@@ -299,6 +336,40 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("path")
     evaluate.add_argument("--threshold", type=float, default=30.0)
     evaluate.set_defaults(func=evaluate_command)
+
+    judge_local = commands.add_parser("judge-local")
+    judge_local.add_argument("path")
+    judge_local.add_argument("--output", default="data/ambiguous-review-judged.csv")
+    judge_local.add_argument("--model", default="gemma4:e4b")
+    judge_local.add_argument("--endpoint", default="http://localhost:11434/api/chat")
+    judge_local.add_argument(
+        "--api-format",
+        choices=("ollama", "openai"),
+        default="ollama",
+        help="use ollama /api/chat or an OpenAI-compatible chat completions endpoint",
+    )
+    judge_local.add_argument("--limit", type=int, default=0)
+    judge_local.add_argument("--timeout", type=int, default=120)
+    judge_local.add_argument("--overwrite", action="store_true")
+    judge_local.set_defaults(func=judge_local_command)
+
+    terms_local = commands.add_parser("terms-local")
+    terms_local.add_argument("path")
+    terms_local.add_argument("--output", default="data/term-review.csv")
+    terms_local.add_argument("--model", default="gemma4:e4b")
+    terms_local.add_argument("--endpoint", default="http://localhost:11434/api/chat")
+    terms_local.add_argument(
+        "--api-format",
+        choices=("ollama", "openai"),
+        default="ollama",
+        help="use ollama /api/chat or an OpenAI-compatible chat completions endpoint",
+    )
+    terms_local.add_argument("--limit", type=int, default=0)
+    terms_local.add_argument("--contexts-per-term", type=int, default=6)
+    terms_local.add_argument("--min-count", type=int, default=1)
+    terms_local.add_argument("--timeout", type=int, default=120)
+    terms_local.add_argument("--overwrite", action="store_true")
+    terms_local.set_defaults(func=terms_local_command)
     return parser
 
 

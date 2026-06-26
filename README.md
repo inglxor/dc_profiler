@@ -80,6 +80,66 @@ CSV에서 사용자가 채우면 좋은 열은 다음입니다.
 
 예를 들어 `candidate_terms`에 `상롱수프` 같은 표현이 나오면 `term_notes`에 뜻이나 맥락을 적어두고, 이후 사전에 반영합니다.
 
+## 로컬 LLM으로 애매한 글 초벌 판정
+
+Ollama가 실행 중이라면 애매한 후보 CSV를 로컬 모델로 먼저 판정할 수 있습니다.
+
+```powershell
+python -m dc_profiler.cli judge-local data/ambiguous-review.csv `
+  --model gemma4:e4b `
+  --output data/ambiguous-review-judged.csv
+```
+
+기본 endpoint는 Ollama native API입니다.
+
+```text
+http://localhost:11434/api/chat
+```
+
+출력 CSV에는 다음 열이 추가됩니다.
+
+- `llm_label`: `useful`, `noise`, `unsure`
+- `llm_confidence`: 0.0~1.0
+- `llm_should_notify`: 알림 후보 여부
+- `llm_reason`: 짧은 판단 이유
+- `llm_unknown_terms`: 모델이 모른다고 표시한 은어/줄임말
+- `llm_error`: 호출/파싱 오류
+
+처음에는 일부만 시험하는 편이 안전합니다.
+
+```powershell
+python -m dc_profiler.cli judge-local data/ambiguous-review.csv `
+  --model gemma4:e4b `
+  --limit 5 `
+  --output data/ambiguous-review-judged.csv
+```
+
+## 로컬 LLM으로 은어/약어 의미 추론
+
+글 단위 분류와 별개로, 후보 용어가 여러 문맥에서 어떻게 쓰이는지 묶어서 로컬 모델에 의미를 추론시킬 수 있습니다.
+
+```powershell
+python -m dc_profiler.cli terms-local data/ambiguous-review-judged.csv `
+  --model gemma4:e4b `
+  --limit 10 `
+  --output data/term-review.csv
+```
+
+입력 CSV의 `candidate_terms`와 `llm_unknown_terms`를 모아 같은 용어가 나온 문맥을 함께 제공합니다.
+
+출력 CSV에는 다음 열이 들어갑니다.
+
+- `term`: 후보 용어
+- `contexts`: 등장 문맥 요약
+- `llm_meaning_guess`: 모델이 추론한 뜻
+- `llm_concept_guess`: 장비, 레시피, 원두, 커뮤니티 은어, noise 등 개념 추정
+- `llm_confidence`: 0.0~1.0
+- `llm_evidence`: 추론 근거
+- `llm_needs_user_confirmation`: 사용자 확인 필요 여부
+- `user_meaning`, `user_concept`, `status`, `notes`: 사용자가 검수할 칸
+
+이 파일에서 사용자가 맞는 뜻을 확인하면, 이후 사전에 반영해 다음 분석부터 더 잘 잡도록 만들 수 있습니다.
+
 ## 평가 원칙
 
 - 욕설은 분석 대상에서 완전히 제거하지 않고 표시용 텍스트에서 마스킹합니다.
