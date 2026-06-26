@@ -55,6 +55,31 @@ python -m dc_profiler.cli review data/week.jsonl --sample-size 120 --output data
 python -m dc_profiler.cli hydrate data/week.jsonl --limit 100 --comments --max-comment-pages 30
 ```
 
+## 애매한 글/은어 검토
+
+정확도를 올릴 때는 무작위 샘플보다 “시스템이 헷갈려하는 글”을 먼저 보는 편이 효율적입니다.
+
+```powershell
+python -m dc_profiler.cli review-ambiguous data/week.jsonl --output data/ambiguous-review.csv
+```
+
+이 CSV는 다음 조건에 걸린 글을 우선 모읍니다.
+
+- 정보성 점수가 임계값 근처인 글
+- 점수는 낮지만 댓글이 많은 글
+- 질문글인데 댓글 토론이 많은 글
+- 잡담 카테고리지만 커피 토픽이 잡힌 글
+- 본문은 짧지만 댓글이 있는 글
+- 개념 사전에 없는 후보 용어가 많은 글
+
+CSV에서 사용자가 채우면 좋은 열은 다음입니다.
+
+- `label`: `useful`, `noise`, `unsure`
+- `term_notes`: 모르는 줄임말/은어의 뜻
+- `notes`: 왜 유용하거나 무시해도 되는지에 대한 짧은 메모
+
+예를 들어 `candidate_terms`에 `상롱수프` 같은 표현이 나오면 `term_notes`에 뜻이나 맥락을 적어두고, 이후 사전에 반영합니다.
+
 ## 평가 원칙
 
 - 욕설은 분석 대상에서 완전히 제거하지 않고 표시용 텍스트에서 마스킹합니다.

@@ -9,7 +9,7 @@ from .collector import CoffeeGalleryCollector, merge_jsonl, read_jsonl_map, writ
 from .lexicon import concept_matches, topic_matches
 from .models import Analysis, Author, Comment, Post
 from .profiler import build_author_profiles
-from .review import evaluate_review, write_review_csv
+from .review import evaluate_review, write_ambiguous_review_csv, write_review_csv
 
 
 def post_from_dict(data: Dict) -> Post:
@@ -185,6 +185,27 @@ def review_command(args) -> None:
     print("%d review rows written to %s" % (count, args.output))
 
 
+def review_ambiguous_command(args) -> None:
+    posts = [
+        post
+        for post in read_posts(args.path)
+        if args.include_metadata or post.content_status == "hydrated"
+    ]
+    analyses = {
+        post.post_id: analyze_post(post, threshold=args.threshold) for post in posts
+    }
+    count = write_ambiguous_review_csv(
+        posts,
+        analyses,
+        args.output,
+        limit=args.limit,
+        low=args.low,
+        high=args.high,
+        threshold=args.threshold,
+    )
+    print("%d ambiguous review rows written to %s" % (count, args.output))
+
+
 def evaluate_command(args) -> None:
     result = evaluate_review(args.path, args.threshold)
     print(
@@ -263,6 +284,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="create a deterministic score-stratified sample; 0 keeps all rows",
     )
     review.set_defaults(func=review_command)
+
+    review_ambiguous = commands.add_parser("review-ambiguous")
+    review_ambiguous.add_argument("path")
+    review_ambiguous.add_argument("--output", default="data/ambiguous-review.csv")
+    review_ambiguous.add_argument("--threshold", type=float, default=30.0)
+    review_ambiguous.add_argument("--low", type=float, default=15.0)
+    review_ambiguous.add_argument("--high", type=float, default=45.0)
+    review_ambiguous.add_argument("--limit", type=int, default=120)
+    review_ambiguous.add_argument("--include-metadata", action="store_true")
+    review_ambiguous.set_defaults(func=review_ambiguous_command)
 
     evaluate = commands.add_parser("evaluate")
     evaluate.add_argument("path")
