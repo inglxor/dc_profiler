@@ -28,7 +28,8 @@ def clean_for_display(text: str) -> str:
 
 
 def score_information(post: Post) -> Tuple[float, List[str]]:
-    text = post.title + "\n" + post.body
+    comment_text = "\n".join(comment.body for comment in post.comments)
+    text = post.title + "\n" + post.body + "\n" + comment_text
     score = 0.0
     reasons: List[str] = []
     topics = topic_matches(text)
@@ -79,11 +80,23 @@ def score_information(post: Post) -> Tuple[float, List[str]]:
         score += min(6, post.comment_count * 0.3)
         reasons.append("댓글 토론 존재")
 
+    informative_comments = [
+        comment
+        for comment in post.comments
+        if topic_matches(comment.body)
+        or MEASUREMENT_PATTERN.search(comment.body)
+        or RATIO_PATTERN.search(comment.body)
+    ]
+    if informative_comments:
+        score += min(14, 4 + len(informative_comments) * 2)
+        reasons.append("댓글 정보 신호 %d개" % len(informative_comments))
+
     return max(0.0, min(100.0, round(score, 1))), reasons
 
 
 def analyze_post(post: Post, threshold: float = 30.0) -> Analysis:
-    raw_text = post.title + "\n" + post.body
+    comment_text = "\n".join(comment.body for comment in post.comments)
+    raw_text = post.title + "\n" + post.body + "\n" + comment_text
     cleaned = clean_for_display(raw_text)
     normalized, concepts = concept_matches(cleaned)
     topics = sorted(topic_matches(normalized))

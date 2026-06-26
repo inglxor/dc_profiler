@@ -3,7 +3,7 @@ from datetime import datetime
 
 from dc_profiler.analyzer import analyze_post, clean_for_display
 from dc_profiler.collector import parse_created_at
-from dc_profiler.models import Author, Post
+from dc_profiler.models import Author, Comment, Post
 from dc_profiler.profiler import build_author_profiles
 
 
@@ -65,6 +65,27 @@ class AnalyzerTests(unittest.TestCase):
         )
         analyses = {post.post_id: analyze_post(post)}
         self.assertEqual([], build_author_profiles([post], analyses))
+
+
+    def test_comments_can_raise_information_signal(self):
+        post = Post(
+            post_id=20,
+            title="옥소 질문",
+            url="https://example.test/20",
+            category="질문",
+            body="짧은 질문",
+            comment_count=1,
+            comments=[
+                Comment(
+                    comment_id=1,
+                    post_id=20,
+                    body="옥소는 20g 300ml 기준으로 분쇄도만 조금 굵게 잡으면 떫은맛이 줄었음",
+                )
+            ],
+        )
+        result = analyze_post(post)
+        self.assertIn("oxo_rapid_brewer", result.concepts)
+        self.assertTrue(any("댓글 정보 신호" in reason for reason in result.reasons))
 
 
 if __name__ == "__main__":

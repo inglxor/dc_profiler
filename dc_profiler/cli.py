@@ -7,14 +7,20 @@ from typing import Dict, List
 from .analyzer import analyze_post
 from .collector import CoffeeGalleryCollector, merge_jsonl, read_jsonl_map, write_jsonl
 from .lexicon import concept_matches, topic_matches
-from .models import Analysis, Author, Post
+from .models import Analysis, Author, Comment, Post
 from .profiler import build_author_profiles
 from .review import evaluate_review, write_review_csv
 
 
 def post_from_dict(data: Dict) -> Post:
+    data = dict(data)
     author = Author(**data.pop("author"))
-    return Post(author=author, **data)
+    comments = []
+    for item in data.pop("comments", []):
+        item = dict(item)
+        comment_author = Author(**item.pop("author"))
+        comments.append(Comment(author=comment_author, **item))
+    return Post(author=author, comments=comments, **data)
 
 
 def read_posts(path: str) -> List[Post]:
@@ -44,6 +50,7 @@ def collect_command(args) -> None:
                 include_notices=args.include_notices,
                 known_ids=set(existing),
                 hydrate=not args.metadata_only,
+                include_comments=args.comments,
             ),
             args.output,
         )
@@ -150,7 +157,15 @@ def hydrate_command(args) -> None:
     collector = CoffeeGalleryCollector(delay=args.delay)
     hydrated = []
     for index, post in enumerate(pending, start=1):
-        hydrated.append(collector.hydrate_post(post))
+        if args.comments:
+            hydrated.append(
+                collector.hydrate_post_with_comments(
+                    post,
+                    max_comment_pages=args.max_comment_pages,
+                )
+            )
+        else:
+            hydrated.append(collector.hydrate_post(post))
         if index % 25 == 0:
             print("hydrated %d / %d" % (index, len(pending)))
     result = merge_jsonl(hydrated, args.path)
@@ -204,6 +219,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="collect list metadata without requesting each article body",
     )
+    collect.add_argument(
+        "--comments",
+        action="store_true",
+        help="when hydrating during collection, fetch comments too",
+    )
     collect.set_defaults(incremental=True)
     collect.add_argument(
         "--no-incremental",
@@ -217,6 +237,12 @@ def build_parser() -> argparse.ArgumentParser:
     hydrate.add_argument("path")
     hydrate.add_argument("--limit", type=int, default=300)
     hydrate.add_argument("--delay", type=float, default=0.8)
+    hydrate.add_argument(
+        "--comments",
+        action="store_true",
+        help="also fetch article comments and include them in scoring/review",
+    )
+    hydrate.add_argument("--max-comment-pages", type=int, default=20)
     hydrate.set_defaults(func=hydrate_command)
 
     analyze = commands.add_parser("analyze")

@@ -9,12 +9,13 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
-from .models import Author, Post
+from .models import Author, Comment, Post
 
 
 BASE_URL = "https://gall.dcinside.com"
 LIST_URL = BASE_URL + "/mgallery/board/lists/"
 VIEW_URL = BASE_URL + "/mgallery/board/view/"
+COMMENT_URL = BASE_URL + "/board/comment/"
 INTEGER_PATTERN = re.compile(r"[^\d]")
 
 
@@ -115,6 +116,117 @@ class CoffeeGalleryCollector:
             post.author.is_fixed = bool(post.author.user_id)
         return post
 
+    def hydrate_post_with_comments(self, post: Post, max_comment_pages: int = 20) -> Post:
+        html = self._get(
+            VIEW_URL,
+            params={"id": "coffee", "no": post.post_id, "page": 1},
+        )
+        self._hydrate_post_from_html(post, html)
+        post.comments = self.fetch_comments(post.post_id, html=html, max_pages=max_comment_pages)
+        return post
+
+    def _hydrate_post_from_html(self, post: Post, html: str) -> None:
+        soup = BeautifulSoup(html, "html.parser")
+        body = soup.select_one(".write_div")
+        if body:
+            post.body = body.get_text("\n", strip=True)
+        post.content_status = "hydrated"
+
+        writer = soup.select_one(".gall_writer")
+        if writer:
+            post.author.nickname = writer.get("data-nick", post.author.nickname)
+            post.author.user_id = writer.get("data-uid") or post.author.user_id
+            post.author.ip = writer.get("data-ip") or post.author.ip
+            post.author.is_fixed = bool(post.author.user_id)
+
+    def fetch_comments(
+        self,
+        post_id: int,
+        html: Optional[str] = None,
+        max_pages: int = 20,
+    ) -> List[Comment]:
+        if html is None:
+            html = self._get(
+                VIEW_URL,
+                params={"id": "coffee", "no": post_id, "page": 1},
+            )
+        e_s_n_o = self._extract_es_no(html)
+        if not e_s_n_o:
+            return []
+
+        comments: List[Comment] = []
+        seen = set()
+        for page in range(1, max_pages + 1):
+            data = self._post_comment_page(post_id, e_s_n_o, page)
+            page_comments = data.get("comments") or []
+            if not page_comments:
+                break
+            for item in page_comments:
+                comment = self._comment_from_payload(post_id, item)
+                if comment.comment_id in seen:
+                    continue
+                seen.add(comment.comment_id)
+                if comment.is_deleted:
+                    continue
+                comments.append(comment)
+            total = self._integer(str(data.get("total_cnt", "")))
+            if total and len(seen) >= total:
+                break
+        return comments
+
+    def _post_comment_page(self, post_id: int, e_s_n_o: str, page: int) -> Dict:
+        response = self.session.post(
+            COMMENT_URL,
+            data={
+                "id": "coffee",
+                "no": str(post_id),
+                "cmt_id": "coffee",
+                "cmt_no": str(post_id),
+                "focus_cno": "",
+                "focus_pno": "",
+                "e_s_n_o": e_s_n_o,
+                "comment_page": str(page),
+                "sort": "D",
+                "prevCnt": "0",
+                "board_type": "",
+                "_GALLTYPE_": "M",
+                "secret_article_key": "",
+            },
+            headers={
+                "X-Requested-With": "XMLHttpRequest",
+                "Referer": VIEW_URL + "?id=coffee&no=%s&page=1" % post_id,
+            },
+            timeout=20,
+        )
+        response.raise_for_status()
+        response.encoding = "utf-8"
+        time.sleep(self.delay)
+        return response.json()
+
+    @staticmethod
+    def _extract_es_no(html: str) -> str:
+        match = re.search(r'id="e_s_n_o"\s+name="e_s_n_o"\s+value="([^"]+)"', html)
+        return match.group(1) if match else ""
+
+    def _comment_from_payload(self, post_id: int, item: Dict) -> Comment:
+        user_id = item.get("user_id") or None
+        ip = item.get("ip") or None
+        return Comment(
+            comment_id=self._integer(str(item.get("no", ""))),
+            post_id=post_id,
+            body=BeautifulSoup(item.get("memo") or "", "html.parser").get_text(" ", strip=True),
+            created_at=item.get("reg_date") or "",
+            parent_id=self._integer(str(item.get("parent", ""))) or None,
+            depth=self._integer(str(item.get("depth", ""))),
+            is_deleted=item.get("del_yn") == "Y" or item.get("is_delete") == "1",
+            author=Author(
+                nickname=item.get("name") or "",
+                user_id=user_id,
+                ip=ip,
+                is_fixed=bool(user_id),
+            ),
+        )
+
     def collect(
         self,
         pages: int = 1,
@@ -143,6 +255,7 @@ class CoffeeGalleryCollector:
         include_notices: bool = False,
         known_ids: Optional[set] = None,
         hydrate: bool = True,
+        include_comments: bool = False,
     ) -> Iterable[Post]:
         """Collect posts on or after ``since``, stopping once a full page is older."""
         seen = set()
@@ -158,7 +271,13 @@ class CoffeeGalleryCollector:
                     if include_notices and post.post_id not in seen:
                         seen.add(post.post_id)
                         if post.post_id not in known_ids:
-                            yield self.hydrate_post(post) if hydrate else post
+                            yield (
+                                self.hydrate_post_with_comments(post)
+                                if hydrate and include_comments
+                                else self.hydrate_post(post)
+                                if hydrate
+                                else post
+                            )
                             count += 1
                     continue
 
@@ -172,7 +291,13 @@ class CoffeeGalleryCollector:
                 seen.add(post.post_id)
                 if post.post_id in known_ids:
                     continue
-                yield self.hydrate_post(post) if hydrate else post
+                yield (
+                    self.hydrate_post_with_comments(post)
+                    if hydrate and include_comments
+                    else self.hydrate_post(post)
+                    if hydrate
+                    else post
+                )
                 count += 1
                 if limit is not None and count >= limit:
                     return

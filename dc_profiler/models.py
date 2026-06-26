@@ -11,6 +11,21 @@ class Author:
 
 
 @dataclass
+class Comment:
+    comment_id: int
+    post_id: int
+    body: str
+    created_at: str = ""
+    parent_id: Optional[int] = None
+    depth: int = 0
+    author: Author = field(default_factory=lambda: Author(nickname=""))
+    is_deleted: bool = False
+
+    def to_dict(self) -> Dict:
+        return asdict(self)
+
+
+@dataclass
 class Post:
     post_id: int
     title: str
@@ -21,6 +36,7 @@ class Post:
     views: int = 0
     recommendations: int = 0
     comment_count: int = 0
+    comments: List[Comment] = field(default_factory=list)
     is_recommended: bool = False
     content_status: str = "metadata"
     author: Author = field(default_factory=lambda: Author(nickname=""))

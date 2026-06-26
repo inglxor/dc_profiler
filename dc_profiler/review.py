@@ -18,6 +18,7 @@ REVIEW_FIELDS = [
     "topics",
     "concepts",
     "title",
+    "comment_preview",
     "url",
     "notes",
 ]
@@ -52,6 +53,9 @@ def write_review_csv(
                 "topics": "|".join(analysis.topics),
                 "concepts": "|".join(analysis.concepts),
                 "title": clean_for_display(post.title),
+                "comment_preview": clean_for_display(
+                    " / ".join(comment.body for comment in post.comments[:3])
+                ),
                 "url": post.url,
                 "notes": notes,
             }
