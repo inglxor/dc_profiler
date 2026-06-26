@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 from typing import Dict, List
 
 from .analyzer import analyze_post
-from .bean_db import count_rows, import_roasteries
 from .collector import CoffeeGalleryCollector, merge_jsonl, read_jsonl_map, write_jsonl
 from .lexicon import concept_matches, topic_matches
 from .llm_judge import LocalJudgeClient, infer_terms_csv, judge_review_csv
@@ -262,15 +261,6 @@ def terms_local_command(args) -> None:
     print("%d terms inferred with %s; written to %s" % (count, args.model, args.output))
 
 
-def init_bean_db_command(args) -> None:
-    imported = import_roasteries(args.db, args.roasteries)
-    roastery_count = count_rows(args.db, "roasteries")
-    print(
-        "imported %d roasteries; %d total roasteries in %s"
-        % (imported, roastery_count, args.db)
-    )
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="dc-profiler")
     commands = parser.add_subparsers(dest="command")
@@ -385,10 +375,6 @@ def build_parser() -> argparse.ArgumentParser:
     terms_local.add_argument("--overwrite", action="store_true")
     terms_local.set_defaults(func=terms_local_command)
 
-    init_bean_db = commands.add_parser("init-bean-db")
-    init_bean_db.add_argument("--db", default="data/beans.db")
-    init_bean_db.add_argument("--roasteries", default="knowledge/roasteries.csv")
-    init_bean_db.set_defaults(func=init_bean_db_command)
     return parser
 
 

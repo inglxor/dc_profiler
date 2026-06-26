@@ -167,33 +167,6 @@ python -m dc_profiler.cli judge-local data/ambiguous-review.csv `
 - 산지, 나라, 지역, 농장, 생산자는 `origin_country`, `origin_region`, `producer` 같은 kind로 추가합니다.
 - 검증 전 추정 지식은 `notes`에 “검수 필요”라고 남깁니다.
 
-## 로스터리/원두 DB
-
-자주 언급되는 로스터리는 `knowledge/roasteries.csv`에 seed로 관리합니다.
-
-현재 seed:
-
-- 믕스터리
-  - `https://mungstery.com/`
-  - `https://mungmung.site/`
-  - `https://litt.ly/mungstery`
-
-SQLite DB를 초기화하고 로스터리 seed를 import하려면:
-
-```powershell
-python -m dc_profiler.cli init-bean-db `
-  --db data/beans.db `
-  --roasteries knowledge/roasteries.csv
-```
-
-DB에는 다음 테이블이 만들어집니다.
-
-- `roasteries`: 로스터리 이름, 별칭, 사이트 URL, 커뮤니티 닉네임
-- `beans`: 원두명, 산지, 지역, 농장, 생산자, 품종, 프로세스, 노트, 가격, 상품 URL
-- `bean_snapshots`: 수집 시점별 원문/가격/품절 상태 스냅샷
-
-사이트별 파서는 이후 `mungmung.site`처럼 많이 이용하는 로스터리부터 하나씩 붙입니다.
-
 ## 평가 원칙
 
 - 욕설은 분석 대상에서 완전히 제거하지 않고 표시용 텍스트에서 마스킹합니다.
