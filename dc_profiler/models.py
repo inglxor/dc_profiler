@@ -22,6 +22,7 @@ class Post:
     recommendations: int = 0
     comment_count: int = 0
     is_recommended: bool = False
+    content_status: str = "metadata"
     author: Author = field(default_factory=lambda: Author(nickname=""))
 
     def to_dict(self) -> Dict:
@@ -41,4 +42,3 @@ class Analysis:
 
     def to_dict(self) -> Dict:
         return asdict(self)
-

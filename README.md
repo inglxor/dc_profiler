@@ -23,6 +23,29 @@ python -m dc_profiler.cli analyze data/recent.jsonl
 않도록 기본 지연 시간이 설정되어 있습니다. 상단 고정 공지는 최신 글과 작성자
 통계를 왜곡하므로 기본적으로 제외하며, 필요하면 `--include-notices`를 사용합니다.
 
+최근 7일 전체를 증분 수집하고 검토용 CSV를 만들려면:
+
+```powershell
+python -m dc_profiler.cli collect --days 7 --metadata-only --output data/week.jsonl
+python -m dc_profiler.cli hydrate data/week.jsonl --limit 300
+python -m dc_profiler.cli analyze data/week.jsonl
+python -m dc_profiler.cli review data/week.jsonl --output data/week-review.csv
+python -m dc_profiler.cli review data/week.jsonl --sample-size 120 --output data/week-review-sample.csv
+```
+
+CSV의 `label` 열에 `useful`, `noise`, `unsure` 중 하나를 입력한 뒤 평가합니다.
+검토 CSV에는 기본적으로 본문까지 수집된 글만 포함됩니다.
+`--sample-size`를 사용하면 점수 상·중·하 구간을 고르게 섞은 작은 검토 세트를
+만들 수 있습니다.
+
+```powershell
+python -m dc_profiler.cli evaluate data/week-review.csv --threshold 30
+```
+
+같은 수집 명령을 다시 실행하면 기존 게시물 번호를 건너뛰고 새 글만 추가합니다.
+일주일치처럼 글이 많은 기간은 먼저 목록 메타데이터를 모은 뒤 정보성 말머리,
+제목 단서, 반응 수치와 약 10%의 대조군을 우선순위로 본문을 가져옵니다.
+
 ## 평가 원칙
 
 - 욕설은 분석 대상에서 완전히 삭제하지 않고 표시용 텍스트에서 마스킹합니다.

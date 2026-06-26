@@ -1,7 +1,9 @@
 import json
+import os
 import re
 import time
-from typing import Iterable, List, Optional
+from datetime import datetime
+from typing import Dict, Iterable, List, Optional
 from urllib.parse import urljoin
 
 import requests
@@ -33,7 +35,9 @@ class CoffeeGalleryCollector:
     def _get(self, url: str, params=None) -> str:
         response = self.session.get(url, params=params, timeout=20)
         response.raise_for_status()
-        response.encoding = response.apparent_encoding or "utf-8"
+        # DC 페이지는 UTF-8을 명시한다. apparent_encoding은 한국어를 종종
+        # 잘못 추측하여 수집 결과 전체를 mojibake로 만들 수 있다.
+        response.encoding = "utf-8"
         time.sleep(self.delay)
         return response.text
 
@@ -101,6 +105,7 @@ class CoffeeGalleryCollector:
         body = soup.select_one(".write_div")
         if body:
             post.body = body.get_text("\n", strip=True)
+        post.content_status = "hydrated"
 
         writer = soup.select_one(".gall_writer")
         if writer:
@@ -130,6 +135,60 @@ class CoffeeGalleryCollector:
                 if limit is not None and count >= limit:
                     return
 
+    def collect_since(
+        self,
+        since: datetime,
+        max_pages: int = 200,
+        limit: Optional[int] = None,
+        include_notices: bool = False,
+        known_ids: Optional[set] = None,
+        hydrate: bool = True,
+    ) -> Iterable[Post]:
+        """Collect posts on or after ``since``, stopping once a full page is older."""
+        seen = set()
+        known_ids = known_ids or set()
+        count = 0
+
+        for page in range(1, max_pages + 1):
+            page_posts = self.list_posts(page)
+            dated_regular_posts = []
+
+            for post in page_posts:
+                if "공지" in post.category:
+                    if include_notices and post.post_id not in seen:
+                        seen.add(post.post_id)
+                        if post.post_id not in known_ids:
+                            yield self.hydrate_post(post) if hydrate else post
+                            count += 1
+                    continue
+
+                created_at = parse_created_at(post.created_at)
+                if created_at is not None:
+                    dated_regular_posts.append(created_at)
+                if created_at is not None and created_at < since:
+                    continue
+                if post.post_id in seen:
+                    continue
+                seen.add(post.post_id)
+                if post.post_id in known_ids:
+                    continue
+                yield self.hydrate_post(post) if hydrate else post
+                count += 1
+                if limit is not None and count >= limit:
+                    return
+
+            if dated_regular_posts and max(dated_regular_posts) < since:
+                return
+
+
+def parse_created_at(value: str) -> Optional[datetime]:
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y.%m.%d %H:%M"):
+        try:
+            return datetime.strptime(value.strip(), fmt)
+        except (TypeError, ValueError):
+            continue
+    return None
+
 
 def write_jsonl(posts: Iterable[Post], path: str) -> int:
     count = 0
@@ -138,3 +197,36 @@ def write_jsonl(posts: Iterable[Post], path: str) -> int:
             output.write(json.dumps(post.to_dict(), ensure_ascii=False) + "\n")
             count += 1
     return count
+
+
+def read_jsonl_map(path: str) -> Dict[int, Dict]:
+    if not os.path.exists(path):
+        return {}
+    result = {}
+    with open(path, encoding="utf-8") as source:
+        for line in source:
+            if not line.strip():
+                continue
+            item = json.loads(line)
+            result[int(item["post_id"])] = item
+    return result
+
+
+def merge_jsonl(posts: Iterable[Post], path: str) -> Dict[str, int]:
+    existing = read_jsonl_map(path)
+    before = len(existing)
+    for post in posts:
+        existing[post.post_id] = post.to_dict()
+
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    temp_path = path + ".tmp"
+    with open(temp_path, "w", encoding="utf-8", newline="\n") as output:
+        for item in sorted(
+            existing.values(),
+            key=lambda value: (value.get("created_at", ""), value["post_id"]),
+            reverse=True,
+        ):
+            output.write(json.dumps(item, ensure_ascii=False) + "\n")
+    os.replace(temp_path, path)
+    return {"new": len(existing) - before, "total": len(existing)}

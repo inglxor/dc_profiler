@@ -34,6 +34,8 @@ def build_author_profiles(
     for post in posts:
         if not post.author.is_fixed or not post.author.user_id:
             continue
+        if post.content_status != "hydrated":
+            continue
         # 운영 공지는 관리자가 작성했다는 이유만으로 정보 기여 표본이 되어서는 안 된다.
         if "공지" in post.category:
             continue

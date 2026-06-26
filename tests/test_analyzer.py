@@ -1,11 +1,19 @@
 import unittest
+from datetime import datetime
 
 from dc_profiler.analyzer import analyze_post, clean_for_display
+from dc_profiler.collector import parse_created_at
 from dc_profiler.models import Author, Post
 from dc_profiler.profiler import build_author_profiles
 
 
 class AnalyzerTests(unittest.TestCase):
+    def test_dc_timestamp_is_parsed(self):
+        self.assertEqual(
+            datetime(2026, 6, 26, 9, 12, 6),
+            parse_created_at("2026-06-26 09:12:06"),
+        )
+
     def test_aliases_and_recipe_signals_are_preserved(self):
         post = Post(
             post_id=1,
@@ -34,6 +42,7 @@ class AnalyzerTests(unittest.TestCase):
                 url="https://example.test/%d" % index,
                 category="정보",
                 body="그라인더 버 비교 실험 결과 20g, 93도, 40초",
+                content_status="hydrated",
                 author=author,
             )
             for index in range(1, 4)
@@ -51,6 +60,7 @@ class AnalyzerTests(unittest.TestCase):
             url="https://example.test/10",
             category="공지",
             body="그라인더와 드리퍼 정보가 아주 많이 정리된 공지",
+            content_status="hydrated",
             author=author,
         )
         analyses = {post.post_id: analyze_post(post)}

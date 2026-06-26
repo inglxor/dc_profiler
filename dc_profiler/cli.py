@@ -1,12 +1,15 @@
 import argparse
 import json
 import os
+from datetime import datetime, timedelta
 from typing import Dict, List
 
 from .analyzer import analyze_post
-from .collector import CoffeeGalleryCollector, write_jsonl
+from .collector import CoffeeGalleryCollector, merge_jsonl, read_jsonl_map, write_jsonl
+from .lexicon import concept_matches, topic_matches
 from .models import Analysis, Author, Post
 from .profiler import build_author_profiles
+from .review import evaluate_review, write_review_csv
 
 
 def post_from_dict(data: Dict) -> Post:
@@ -28,19 +31,41 @@ def collect_command(args) -> None:
     if directory:
         os.makedirs(directory, exist_ok=True)
     collector = CoffeeGalleryCollector(delay=args.delay)
-    count = write_jsonl(
-        collector.collect(
-            pages=args.pages,
-            limit=args.limit,
-            include_notices=args.include_notices,
-        ),
-        args.output,
-    )
-    print("%d posts written to %s" % (count, args.output))
+    if args.days:
+        since = datetime.now() - timedelta(days=args.days)
+        existing = read_jsonl_map(args.output) if args.incremental else {}
+        if not args.incremental and os.path.exists(args.output):
+            os.remove(args.output)
+        result = merge_jsonl(
+            collector.collect_since(
+                since=since,
+                max_pages=args.max_pages,
+                limit=args.limit,
+                include_notices=args.include_notices,
+                known_ids=set(existing),
+                hydrate=not args.metadata_only,
+            ),
+            args.output,
+        )
+        print(
+            "%d new posts, %d total in %s (since %s)"
+            % (result["new"], result["total"], args.output, since.strftime("%Y-%m-%d %H:%M"))
+        )
+    else:
+        count = write_jsonl(
+            collector.collect(
+                pages=args.pages,
+                limit=args.limit,
+                include_notices=args.include_notices,
+            ),
+            args.output,
+        )
+        print("%d posts written to %s" % (count, args.output))
 
 
 def analyze_command(args) -> None:
     posts = read_posts(args.path)
+    hydrated_count = sum(post.content_status == "hydrated" for post in posts)
     analyses: Dict[int, Analysis] = {
         post.post_id: analyze_post(post, threshold=args.threshold) for post in posts
     }
@@ -50,15 +75,25 @@ def analyze_command(args) -> None:
         reverse=True,
     )
 
-    print("information posts: %d / %d" % (len(selected), len(posts)))
+    print(
+        "information posts: %d / %d | hydrated: %d / %d"
+        % (len(selected), len(posts), hydrated_count, len(posts))
+    )
     for analysis in selected[: args.top]:
         post = next(item for item in posts if item.post_id == analysis.post_id)
+        cleaned_title = analyze_post(
+            Post(
+                post_id=post.post_id,
+                title=post.title,
+                url=post.url,
+            )
+        ).cleaned_text
         print(
             "[%5.1f] %s | %s | %s"
             % (
                 analysis.information_score,
                 post.category or "-",
-                post.title,
+                cleaned_title,
                 ", ".join(analysis.topics) or "untagged",
             )
         )
@@ -81,6 +116,76 @@ def analyze_command(args) -> None:
             )
 
 
+def hydration_priority(post: Post) -> float:
+    score = 0.0
+    compact_category = post.category.replace(" ", "")
+    if any(
+        term in compact_category
+        for term in ("정보", "레시피", "원두후", "장비", "후기")
+    ):
+        score += 100
+    if topic_matches(post.title):
+        score += 35
+    _, concepts = concept_matches(post.title)
+    if concepts:
+        score += 35
+    score += min(30, post.recommendations * 2)
+    score += min(20, post.comment_count)
+    # 제목 단서가 없는 정보 글의 누락률을 측정하기 위한 결정적 대조군.
+    if post.post_id % 10 == 0:
+        score += 25
+    return score
+
+
+def hydrate_command(args) -> None:
+    posts = read_posts(args.path)
+    pending = [post for post in posts if post.content_status != "hydrated"]
+    pending.sort(
+        key=lambda post: (hydration_priority(post), post.created_at, post.post_id),
+        reverse=True,
+    )
+    if args.limit:
+        pending = pending[: args.limit]
+
+    collector = CoffeeGalleryCollector(delay=args.delay)
+    hydrated = []
+    for index, post in enumerate(pending, start=1):
+        hydrated.append(collector.hydrate_post(post))
+        if index % 25 == 0:
+            print("hydrated %d / %d" % (index, len(pending)))
+    result = merge_jsonl(hydrated, args.path)
+    print("hydrated %d posts; %d total in %s" % (len(hydrated), result["total"], args.path))
+
+
+def review_command(args) -> None:
+    posts = [
+        post
+        for post in read_posts(args.path)
+        if args.include_metadata or post.content_status == "hydrated"
+    ]
+    analyses = {
+        post.post_id: analyze_post(post, threshold=args.threshold) for post in posts
+    }
+    count = write_review_csv(posts, analyses, args.output, sample_size=args.sample_size)
+    print("%d review rows written to %s" % (count, args.output))
+
+
+def evaluate_command(args) -> None:
+    result = evaluate_review(args.path, args.threshold)
+    print(
+        "labeled=%d unsure=%d unlabeled=%d | precision=%.3f recall=%.3f f1=%.3f"
+        % (
+            result["tp"] + result["fp"] + result["tn"] + result["fn"],
+            result["unsure"],
+            result["unlabeled"],
+            result["precision"],
+            result["recall"],
+            result["f1"],
+        )
+    )
+    print("tp={tp} fp={fp} tn={tn} fn={fn}".format(**result))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="dc-profiler")
     commands = parser.add_subparsers(dest="command")
@@ -88,17 +193,55 @@ def build_parser() -> argparse.ArgumentParser:
 
     collect = commands.add_parser("collect")
     collect.add_argument("--pages", type=int, default=1)
+    collect.add_argument("--days", type=float)
+    collect.add_argument("--max-pages", type=int, default=200)
     collect.add_argument("--limit", type=int)
     collect.add_argument("--delay", type=float, default=1.2)
     collect.add_argument("--output", default="data/recent.jsonl")
     collect.add_argument("--include-notices", action="store_true")
+    collect.add_argument(
+        "--metadata-only",
+        action="store_true",
+        help="collect list metadata without requesting each article body",
+    )
+    collect.set_defaults(incremental=True)
+    collect.add_argument(
+        "--no-incremental",
+        action="store_false",
+        dest="incremental",
+        help="ignore known IDs and rebuild the output file",
+    )
     collect.set_defaults(func=collect_command)
+
+    hydrate = commands.add_parser("hydrate")
+    hydrate.add_argument("path")
+    hydrate.add_argument("--limit", type=int, default=300)
+    hydrate.add_argument("--delay", type=float, default=0.8)
+    hydrate.set_defaults(func=hydrate_command)
 
     analyze = commands.add_parser("analyze")
     analyze.add_argument("path")
     analyze.add_argument("--threshold", type=float, default=30.0)
     analyze.add_argument("--top", type=int, default=20)
     analyze.set_defaults(func=analyze_command)
+
+    review = commands.add_parser("review")
+    review.add_argument("path")
+    review.add_argument("--output", default="data/review.csv")
+    review.add_argument("--threshold", type=float, default=30.0)
+    review.add_argument("--include-metadata", action="store_true")
+    review.add_argument(
+        "--sample-size",
+        type=int,
+        default=0,
+        help="create a deterministic score-stratified sample; 0 keeps all rows",
+    )
+    review.set_defaults(func=review_command)
+
+    evaluate = commands.add_parser("evaluate")
+    evaluate.add_argument("path")
+    evaluate.add_argument("--threshold", type=float, default=30.0)
+    evaluate.set_defaults(func=evaluate_command)
     return parser
 
 

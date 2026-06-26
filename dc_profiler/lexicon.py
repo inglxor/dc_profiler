@@ -46,6 +46,7 @@ TOPIC_TERMS: Dict[str, List[str]] = {
 # 표시용 마스킹 목록이다. 정보성 판정 전 원문 의미는 별도로 보존한다.
 PROFANITY = [
     "씨발", "시발", "ㅅㅂ", "병신", "ㅂㅅ", "개새끼", "좆", "지랄",
+    "보지", "자지", "씹", "애미", "한남", "한녀",
 ]
 
 BOILERPLATE = [
@@ -77,4 +78,3 @@ def topic_matches(text: str) -> Set[str]:
         for topic, terms in TOPIC_TERMS.items()
         if any(term.lower() in lowered for term in terms)
     }
-
