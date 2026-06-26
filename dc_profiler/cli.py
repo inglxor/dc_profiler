@@ -229,6 +229,7 @@ def judge_local_command(args) -> None:
         endpoint=args.endpoint,
         api_format=args.api_format,
         timeout=args.timeout,
+        knowledge_path=args.knowledge,
     )
     count = judge_review_csv(
         input_path=args.path,
@@ -246,6 +247,7 @@ def terms_local_command(args) -> None:
         endpoint=args.endpoint,
         api_format=args.api_format,
         timeout=args.timeout,
+        knowledge_path=args.knowledge,
     )
     count = infer_terms_csv(
         input_path=args.path,
@@ -350,6 +352,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     judge_local.add_argument("--limit", type=int, default=0)
     judge_local.add_argument("--timeout", type=int, default=120)
+    judge_local.add_argument("--knowledge", default="knowledge/seed_terms.csv")
     judge_local.add_argument("--overwrite", action="store_true")
     judge_local.set_defaults(func=judge_local_command)
 
@@ -368,6 +371,7 @@ def build_parser() -> argparse.ArgumentParser:
     terms_local.add_argument("--contexts-per-term", type=int, default=6)
     terms_local.add_argument("--min-count", type=int, default=1)
     terms_local.add_argument("--timeout", type=int, default=120)
+    terms_local.add_argument("--knowledge", default="knowledge/seed_terms.csv")
     terms_local.add_argument("--overwrite", action="store_true")
     terms_local.set_defaults(func=terms_local_command)
     return parser

@@ -1,0 +1,13 @@
+term,kind,meaning,concept,aliases,notes
+a2,equipment_model,Femobook에서 나온 전동 그라인더 모델,grinder,A2|페모북 a2|femobook a2,사용자 제공 지식
+A68,equipment_model,Femobook에서 나온 전동 그라인더 모델,grinder,a68|페모북 A68|femobook A68,사용자 제공 지식
+페모북,brand,Femobook; 전동 그라인더를 만드는 브랜드 또는 제품군 맥락,grinder_brand,Femobook|femobook,사용자 제공 지식
+ㄹㅇ,community_slang,레알 또는 real이라는 뜻의 강조 은어,community_slang,레알|real,사용자 제공 지식
+오드2,equipment_model,Fellow Ode Gen 2 그라인더,grinder,Ode 2|ODE2|오드 2,커뮤니티에서 분쇄도 질문과 함께 자주 등장
+핑까,community_slang,평가,community_slang,평까|평가좀,커뮤니티 은어
+커붕이,community_slang,커피 갤러리 이용자를 자조적으로 부르는 표현,community_slang,,검색 가치보다는 커뮤니티 맥락 이해용
+옥소,equipment_model,OXO Rapid Brewer,brewer,OXO|oxo|옥소 래피드 브루어,추출 기구
+에프,brewer,AeroPress 또는 에어로프레스,brewer,에어로프레스|aeropress|aeropresso,줄임말
+에프콜,recipe_method,에어로프레스를 트리콜레이트/퍼콜레이션처럼 쓰는 추출법,recipe,aeropress percolation|에어로프레스 콜,커피갤 레시피명
+상온옥소,recipe_method,상온 물과 OXO 계열 기구를 활용한 추출법 또는 레시피 맥락,recipe,상온 옥소|상온옥소콜,사용자 검수 필요
+롱수프,recipe_method,긴 시간/롱 추출 계열의 수프 또는 스프 레시피명으로 추정,recipe,롱 수프|long soup,사용자 검수 필요

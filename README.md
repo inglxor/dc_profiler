@@ -140,6 +140,33 @@ python -m dc_profiler.cli terms-local data/ambiguous-review-judged.csv `
 
 이 파일에서 사용자가 맞는 뜻을 확인하면, 이후 사전에 반영해 다음 분석부터 더 잘 잡도록 만들 수 있습니다.
 
+## 배경지식 캐시
+
+로스터리 별칭, 로스터리 닉네임, 장비 모델명, 커뮤니티 은어, 산지/생산자명 같은 도메인 지식은 `knowledge/seed_terms.csv`에 저장합니다.
+
+```csv
+term,kind,meaning,concept,aliases,notes
+a2,equipment_model,Femobook에서 나온 전동 그라인더 모델,grinder,A2|페모북 a2|femobook a2,사용자 제공 지식
+ㄹㅇ,community_slang,레알 또는 real이라는 뜻의 강조 은어,community_slang,레알|real,사용자 제공 지식
+```
+
+`judge-local`과 `terms-local`은 이 파일 전체를 프롬프트에 넣지 않고, 제목/댓글/후보 용어와 매칭되는 관련 항목만 골라 넣습니다.
+
+```powershell
+python -m dc_profiler.cli judge-local data/ambiguous-review.csv `
+  --model gemma4:e4b `
+  --knowledge knowledge/seed_terms.csv `
+  --output data/ambiguous-review-judged.csv
+```
+
+운영 원칙:
+
+- 자주 가는 로스터리와 별칭은 `kind=roastery`로 추가합니다.
+- 로스터리 운영자/닉네임은 `kind=roaster_nickname`으로 추가합니다.
+- 장비 모델은 `kind=equipment_model`로 추가합니다.
+- 산지, 나라, 지역, 농장, 생산자는 `origin_country`, `origin_region`, `producer` 같은 kind로 추가합니다.
+- 검증 전 추정 지식은 `notes`에 “검수 필요”라고 남깁니다.
+
 ## 평가 원칙
 
 - 욕설은 분석 대상에서 완전히 제거하지 않고 표시용 텍스트에서 마스킹합니다.

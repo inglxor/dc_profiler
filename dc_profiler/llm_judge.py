@@ -6,6 +6,8 @@ from typing import Dict, Iterable, List, Optional
 
 import requests
 
+from .knowledge import DEFAULT_KNOWLEDGE_PATH, format_knowledge, load_knowledge, relevant_knowledge
+
 
 LLM_FIELDS = [
     "llm_label",
@@ -76,19 +78,43 @@ class LocalJudgeClient:
         endpoint: str = "http://localhost:11434/api/chat",
         api_format: str = "ollama",
         timeout: int = 120,
+        knowledge_path: str = DEFAULT_KNOWLEDGE_PATH,
     ):
         self.model = model
         self.endpoint = endpoint
         self.api_format = api_format
         self.timeout = timeout
+        self.knowledge_entries = load_knowledge(knowledge_path)
 
     def judge(self, row: Dict[str, str]) -> Dict[str, str]:
-        prompt = build_judge_prompt(row)
+        knowledge = relevant_knowledge(
+            self.knowledge_entries,
+            texts=[
+                row.get("title", ""),
+                row.get("comment_preview", ""),
+                row.get("candidate_terms", ""),
+                row.get("llm_unknown_terms", ""),
+            ],
+            explicit_terms=terms_from_row(row),
+        )
+        prompt = build_judge_prompt(row, knowledge_context=format_knowledge(knowledge))
         content = self.chat(system_prompt(), prompt)
         return normalize_judgement(parse_json_object(content))
 
     def infer_term(self, term: str, contexts: List[Dict[str, str]]) -> Dict[str, str]:
-        prompt = build_term_prompt(term, contexts)
+        knowledge = relevant_knowledge(
+            self.knowledge_entries,
+            texts=[
+                term,
+                " ".join(compact_context(context) for context in contexts),
+            ],
+            explicit_terms=[term],
+        )
+        prompt = build_term_prompt(
+            term,
+            contexts,
+            knowledge_context=format_knowledge(knowledge),
+        )
         content = self.chat(term_system_prompt(), prompt)
         return normalize_term_judgement(parse_json_object(content))
 
@@ -376,7 +402,7 @@ def term_system_prompt() -> str:
     )
 
 
-def build_judge_prompt(row: Dict[str, str]) -> str:
+def build_judge_prompt(row: Dict[str, str], knowledge_context: str = "없음") -> str:
     return """다음 디시인사이드 커피 갤러리 글 후보를 평가해라.
 
 판단 기준:
@@ -408,6 +434,9 @@ def build_judge_prompt(row: Dict[str, str]) -> str:
 - title: {title}
 - comment_preview: {comment_preview}
 - url: {url}
+
+관련 배경지식:
+{knowledge_context}
 """.format(
         post_id=row.get("post_id", ""),
         score=row.get("score", ""),
@@ -419,10 +448,15 @@ def build_judge_prompt(row: Dict[str, str]) -> str:
         title=row.get("title", ""),
         comment_preview=row.get("comment_preview", ""),
         url=row.get("url", ""),
+        knowledge_context=knowledge_context,
     )
 
 
-def build_term_prompt(term: str, contexts: List[Dict[str, str]]) -> str:
+def build_term_prompt(
+    term: str,
+    contexts: List[Dict[str, str]],
+    knowledge_context: str = "없음",
+) -> str:
     context_lines = []
     for index, context in enumerate(contexts, start=1):
         context_lines.append(
@@ -476,7 +510,14 @@ def build_term_prompt(term: str, contexts: List[Dict[str, str]]) -> str:
 
 등장 문맥:
 {contexts}
-""".format(term=term, contexts="\n".join(context_lines))
+
+관련 배경지식:
+{knowledge_context}
+""".format(
+        term=term,
+        contexts="\n".join(context_lines),
+        knowledge_context=knowledge_context,
+    )
 
 
 def parse_json_object(text: str) -> Dict:
