@@ -364,12 +364,19 @@ def stratified_sample(rows: List[Dict], sample_size: int) -> List[Dict]:
     return selected
 
 
-def evaluate_review(path: str, threshold: float) -> Dict[str, float]:
+def evaluate_review(
+    path: str, threshold: float, prediction: str = "score"
+) -> Dict[str, float]:
     counts = {"tp": 0, "fp": 0, "tn": 0, "fn": 0, "unsure": 0, "unlabeled": 0}
     with open(path, encoding="utf-8-sig", newline="") as source:
         for row in csv.DictReader(source):
             label = row.get("label", "").strip().lower()
-            predicted = float(row["score"]) >= threshold
+            if prediction == "score":
+                predicted = float(row["score"]) >= threshold
+            elif prediction == "llm":
+                predicted = row.get("llm_label", "").strip().lower() == "useful"
+            else:
+                raise ValueError("unknown prediction %r" % prediction)
             if not label:
                 counts["unlabeled"] += 1
             elif label == "unsure":

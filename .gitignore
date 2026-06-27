@@ -6,4 +6,5 @@ venv/
 data/*.jsonl
 data/*.db
 data/*.csv
+data/*.html
 !data/.gitkeep

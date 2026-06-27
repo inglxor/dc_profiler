@@ -44,6 +44,29 @@ class ReviewTests(unittest.TestCase):
         finally:
             os.remove(path)
 
+    def test_evaluation_can_use_llm_prediction(self):
+        handle, path = tempfile.mkstemp(suffix=".csv")
+        os.close(handle)
+        try:
+            with open(path, "w", encoding="utf-8-sig", newline="") as output:
+                writer = csv.DictWriter(
+                    output, fieldnames=["label", "post_id", "score", "llm_label"]
+                )
+                writer.writeheader()
+                writer.writerows(
+                    [
+                        {"label": "useful", "post_id": 1, "score": 0, "llm_label": "useful"},
+                        {"label": "noise", "post_id": 2, "score": 100, "llm_label": "noise"},
+                    ]
+                )
+            result = evaluate_review(path, threshold=30, prediction="llm")
+            self.assertEqual(
+                (1, 0, 1, 0),
+                tuple(result[key] for key in ("tp", "fp", "tn", "fn")),
+            )
+        finally:
+            os.remove(path)
+
     def test_ambiguous_reasons_include_discussion_questions(self):
         post = Post(
             post_id=1,

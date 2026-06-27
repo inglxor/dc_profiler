@@ -91,6 +91,7 @@ class LocalJudgeClient:
             self.knowledge_entries,
             texts=[
                 row.get("title", ""),
+                row.get("body_excerpt", ""),
                 row.get("comment_preview", ""),
                 row.get("candidate_terms", ""),
                 row.get("llm_unknown_terms", ""),

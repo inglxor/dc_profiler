@@ -109,6 +109,26 @@ http://localhost:11434/api/chat
 댓글 미리보기도 함께 들어갑니다. 따라서 본문을 수집하지 않은 메타데이터 전용
 글보다 `hydrate`가 끝난 글의 판정 신뢰도가 높습니다.
 
+## 브라우저에서 사람 검수
+
+Gemma 판정이 끝난 CSV를 단일 HTML 검수 화면으로 만들 수 있습니다.
+
+```powershell
+python -m dc_profiler.cli review-html data/ambiguous-review-v2-judged.csv `
+  --output data/human-review.html
+```
+
+HTML을 브라우저로 열어 `useful`, `noise`, `unsure`를 고르고 판정 코멘트나
+은어 설명을 적습니다. 입력은 브라우저에 자동 저장되며, `검수 CSV 내려받기`로
+전체 결과를 내보낼 수 있습니다. 단축키 `1`, `2`, `3`과 방향키를 지원합니다.
+
+사람 라벨이 포함된 CSV에서는 규칙 점수와 Gemma를 각각 평가할 수 있습니다.
+
+```powershell
+python -m dc_profiler.cli evaluate data/human-reviewed.csv --prediction score
+python -m dc_profiler.cli evaluate data/human-reviewed.csv --prediction llm
+```
+
 처음에는 일부만 시험하는 편이 안전합니다.
 
 ```powershell

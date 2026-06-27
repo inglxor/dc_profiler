@@ -11,6 +11,7 @@ from .llm_judge import LocalJudgeClient, infer_terms_csv, judge_review_csv
 from .models import Analysis, Author, Comment, Post
 from .profiler import build_author_profiles
 from .review import evaluate_review, write_ambiguous_review_csv, write_review_csv
+from .review_html import write_review_html
 
 
 def post_from_dict(data: Dict) -> Post:
@@ -208,7 +209,7 @@ def review_ambiguous_command(args) -> None:
 
 
 def evaluate_command(args) -> None:
-    result = evaluate_review(args.path, args.threshold)
+    result = evaluate_review(args.path, args.threshold, prediction=args.prediction)
     print(
         "labeled=%d unsure=%d unlabeled=%d | precision=%.3f recall=%.3f f1=%.3f"
         % (
@@ -221,6 +222,11 @@ def evaluate_command(args) -> None:
         )
     )
     print("tp={tp} fp={fp} tn={tn} fn={fn}".format(**result))
+
+
+def review_html_command(args) -> None:
+    count = write_review_html(args.path, args.output)
+    print("%d review rows written to %s" % (count, args.output))
 
 
 def judge_local_command(args) -> None:
@@ -337,7 +343,18 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate = commands.add_parser("evaluate")
     evaluate.add_argument("path")
     evaluate.add_argument("--threshold", type=float, default=30.0)
+    evaluate.add_argument(
+        "--prediction",
+        choices=("score", "llm"),
+        default="score",
+        help="compare human labels with the rule score or llm_label",
+    )
     evaluate.set_defaults(func=evaluate_command)
+
+    review_html = commands.add_parser("review-html")
+    review_html.add_argument("path")
+    review_html.add_argument("--output", default="data/human-review.html")
+    review_html.set_defaults(func=review_html_command)
 
     judge_local = commands.add_parser("judge-local")
     judge_local.add_argument("path")
