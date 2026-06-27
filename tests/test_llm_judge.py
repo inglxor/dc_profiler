@@ -73,9 +73,12 @@ class LlmJudgeTests(unittest.TestCase):
         self.assertEqual("grinder", result["llm_concept_guess"])
 
     def test_build_judge_prompt_contains_json_example(self):
-        prompt = build_judge_prompt({"post_id": "1", "title": "테스트"})
+        prompt = build_judge_prompt(
+            {"post_id": "1", "title": "테스트", "body_excerpt": "본문 정보"}
+        )
         self.assertIn('"label"', prompt)
         self.assertIn("post_id: 1", prompt)
+        self.assertIn("body_excerpt: 본문 정보", prompt)
 
     def test_judge_review_csv_writes_llm_fields(self):
         handle, input_path = tempfile.mkstemp(suffix=".csv")

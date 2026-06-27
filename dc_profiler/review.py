@@ -20,6 +20,7 @@ REVIEW_FIELDS = [
     "topics",
     "concepts",
     "title",
+    "body_excerpt",
     "comment_preview",
     "url",
     "notes",
@@ -93,10 +94,18 @@ AMBIGUOUS_REVIEW_FIELDS = [
     "topics",
     "concepts",
     "title",
+    "body_excerpt",
     "comment_preview",
     "url",
     "notes",
 ]
+
+
+def content_excerpt(text: str, limit: int = 1600) -> str:
+    cleaned = clean_for_display(text)
+    if len(cleaned) <= limit:
+        return cleaned
+    return cleaned[:limit].rstrip() + "…"
 
 
 def write_review_csv(
@@ -127,6 +136,7 @@ def write_review_csv(
                 "topics": "|".join(analysis.topics),
                 "concepts": "|".join(analysis.concepts),
                 "title": clean_for_display(post.title),
+                "body_excerpt": content_excerpt(post.body),
                 "comment_preview": clean_for_display(
                     " / ".join(comment.body for comment in post.comments[:3])
                 ),
@@ -179,6 +189,7 @@ def write_ambiguous_review_csv(
                 "topics": "|".join(analysis.topics),
                 "concepts": "|".join(analysis.concepts),
                 "title": clean_for_display(post.title),
+                "body_excerpt": content_excerpt(post.body),
                 "comment_preview": clean_for_display(
                     " / ".join(comment.body for comment in post.comments[:3])
                 ),

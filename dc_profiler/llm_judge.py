@@ -374,12 +374,13 @@ def build_term_row(
 
 def compact_context(context: Dict[str, str]) -> str:
     return (
-        "[{post_id}/{category}] {title} / 댓글: {comment_preview} "
+        "[{post_id}/{category}] {title} / 본문: {body_excerpt} / 댓글: {comment_preview} "
         "/ 후보: {candidate_terms} / 모델미확인: {llm_unknown_terms}"
     ).format(
         post_id=context.get("post_id", ""),
         category=context.get("category", ""),
         title=context.get("title", ""),
+        body_excerpt=context.get("body_excerpt", ""),
         comment_preview=context.get("comment_preview", ""),
         candidate_terms=context.get("candidate_terms", ""),
         llm_unknown_terms=context.get("llm_unknown_terms", ""),
@@ -432,6 +433,7 @@ def build_judge_prompt(row: Dict[str, str], knowledge_context: str = "없음") -
 - concepts: {concepts}
 - candidate_terms: {candidate_terms}
 - title: {title}
+- body_excerpt: {body_excerpt}
 - comment_preview: {comment_preview}
 - url: {url}
 
@@ -446,6 +448,7 @@ def build_judge_prompt(row: Dict[str, str], knowledge_context: str = "없음") -
         concepts=row.get("concepts", ""),
         candidate_terms=row.get("candidate_terms", ""),
         title=row.get("title", ""),
+        body_excerpt=row.get("body_excerpt", ""),
         comment_preview=row.get("comment_preview", ""),
         url=row.get("url", ""),
         knowledge_context=knowledge_context,
@@ -465,6 +468,7 @@ def build_term_prompt(
 - category: {category}
 - score: {score}
 - title: {title}
+- body_excerpt: {body_excerpt}
 - comment_preview: {comment_preview}
 - topics: {topics}
 - concepts: {concepts}
@@ -478,6 +482,7 @@ def build_term_prompt(
                 category=context.get("category", ""),
                 score=context.get("score", ""),
                 title=context.get("title", ""),
+                body_excerpt=context.get("body_excerpt", ""),
                 comment_preview=context.get("comment_preview", ""),
                 topics=context.get("topics", ""),
                 concepts=context.get("concepts", ""),

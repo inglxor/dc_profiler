@@ -5,7 +5,13 @@ import unittest
 
 from dc_profiler.analyzer import analyze_post
 from dc_profiler.models import Post
-from dc_profiler.review import ambiguity_reasons, candidate_terms, evaluate_review, stratified_sample
+from dc_profiler.review import (
+    ambiguity_reasons,
+    candidate_terms,
+    content_excerpt,
+    evaluate_review,
+    stratified_sample,
+)
 
 
 class ReviewTests(unittest.TestCase):
@@ -63,6 +69,10 @@ class ReviewTests(unittest.TestCase):
         )
         terms = candidate_terms(post, analyze_post(post))
         self.assertIn("상롱수프", terms)
+
+    def test_content_excerpt_truncates_long_body(self):
+        excerpt = content_excerpt("가" * 20, limit=10)
+        self.assertEqual("가" * 10 + "…", excerpt)
 
 
 if __name__ == "__main__":
